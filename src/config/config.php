@@ -3,33 +3,22 @@
 return [
     'database' => [
         'mysql' => [
-            'host' => 'localhost',
-            'database' => 'servex_db',
-            'username' => 'root',
-            'password' => '',
-            'options' => []
+            'host' => $_ENV['MYSQL_HOST'] ?? 'localhost',
+            'database' => $_ENV['MYSQL_DB'] ?? 'servex_warehouse',
+            'username' => $_ENV['MYSQL_USER'] ?? 'root',
+            'password' => $_ENV['MYSQL_PASS'] ?? '',
         ],
         'postgresql' => [
-            'host' => 'localhost',
-            'database' => 'servex_db',
-            'username' => 'root',
-            'password' => '',
-            'options' => []
+            'host' => $_ENV['PG_HOST'] ?? '',
+            'database' => $_ENV['PG_DB'] ?? 'servex_warehouse',
+            'username' => $_ENV['PG_USER'] ?? '',
+            'password' => $_ENV['PG_PASS'] ?? '',
         ],
         'mongodb' => [
-            'host' => 'localhost',
-            'database' => 'servex_db',
-            'username' => 'root',
-            'password' => '',
-            'options' => []
-        ]
-    ]
-    ,
-    'cache' => [
-        'path' => __DIR__ . '/../cache'
+            'host' => $_ENV['MONGO_HOST'] ?? '',
+            'database' => $_ENV['MONGO_DB'] ?? 'servex_warehouse',
+            'username' => $_ENV['MONGO_USER'] ?? '',
+            'password' => $_ENV['MONGO_PASS'] ?? '',
+        ],
     ],
-    'auth' => [
-        'secret_key' => 'your_secret_key_here',
-        'token_ttl' => 3600 // Token time-to-live in seconds
-    ]
 ];

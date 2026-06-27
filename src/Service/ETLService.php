@@ -1,59 +1,73 @@
 <?php
 
-namespace Servex\Service;
+namespace Warehouse\Service;
 
-use Servex\Storage\StorageInterface;
-use Servex\Service\ServiceInterface;
+use Warehouse\Storage\StorageInterface;
+use Servex\Core\Cache\CacheManager;
+use Servex\Core\EventBus;
 
 class ETLService implements ServiceInterface
 {
-    private $storage;
+    private StorageInterface $storage;
+    private ?CacheManager $cache;
+    private ?EventBus $eventBus;
 
-    public function __construct(StorageInterface $storage)
+    public function __construct(StorageInterface $storage, ?CacheManager $cache = null, ?EventBus $eventBus = null)
     {
         $this->storage = $storage;
+        $this->cache = $cache;
+        $this->eventBus = $eventBus;
     }
 
-    public function extractData($source, $query, $databaseName = null, $collectionName = null)
+    public function extractData(string $source, string $query, ?string $databaseName = null, ?string $collectionName = null): array
     {
-        switch ($source) {
-            case 'mysql':
-                return $this->storage->query($query);
-            case 'postgresql':
-                return $this->storage->query($query);
-            case 'mongodb':
-                return $this->storage->find($databaseName, $collectionName, $query);
-            default:
-                throw new \InvalidArgumentException("Invalid source: $source");
-        }
-    }
+        $cacheKey = 'etl_extract_' . md5($source . ':' . $query . ':' . $databaseName . ':' . $collectionName);
 
-    public function transformData($data)
-    {
-        // Standardize date formats
-        foreach ($data as &$item) {
-            if (isset($item['date'])) {
-                $item['date'] = date('Y-m-d', strtotime($item['date']));
-            }
+        if ($this->cache && ($cached = $this->cache->get($cacheKey)) !== null) {
+            return $cached;
         }
 
-        // Clean data (e.g., trim strings, remove empty values)
-        foreach ($data as &$item) {
-            foreach ($item as $key => &$value) {
-                if (is_string($value)) {
-                    $value = trim($value);
-                }
-                if (empty($value)) {
-                    unset($item[$key]);
-                }
-            }
-        }
+        $data = match ($source) {
+            'mysql' => $this->storage->query($query, 'mysql'),
+            'postgresql' => $this->storage->query($query, 'postgresql'),
+            'mongodb' => $this->storage->find((string)$databaseName, (string)$collectionName, json_decode($query, true) ?? []),
+            default => throw new \InvalidArgumentException("Unsupported source: {$source}"),
+        };
+
+        $this->cache?->set($cacheKey, $data, 300);
 
         return $data;
     }
 
-    public function loadData($data, $target)
+    public function transformData(array $data): array
     {
-        $this->storage->insert($target, $data);
+        foreach ($data as &$item) {
+            if (!is_array($item)) {
+                continue;
+            }
+            if (isset($item['date']) && is_string($item['date'])) {
+                $ts = strtotime($item['date']);
+                if ($ts !== false) {
+                    $item['date'] = date('Y-m-d', $ts);
+                }
+            }
+            foreach ($item as $key => &$value) {
+                if (is_string($value)) {
+                    $value = trim($value);
+                }
+                if ($value === '' || $value === null) {
+                    unset($item[$key]);
+                }
+            }
+            unset($value);
+        }
+        unset($item);
+        return $data;
+    }
+
+    public function loadData(array $data, string $target, string $driver = 'mysql'): void
+    {
+        $this->storage->insert($target, $data, $driver);
+        $this->eventBus?->emit('etl.loaded', ['table' => $target, 'rows' => count($data), 'driver' => $driver]);
     }
 }
