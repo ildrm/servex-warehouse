@@ -1,15 +1,19 @@
 {
+    "name": "ildrm/servex-warehouse",
+    "description": "ETL warehouse micro-service (MySQL, PostgreSQL, MongoDB)",
+    "type": "project",
     "require": {
+        "php": "^8.1",
+        "ildrm/servex": "^1.1",
         "mongodb/mongodb": "^1.21",
-        "psr/http-message": "1.1",
+        "psr/http-message": "^1.1",
         "slim/psr7": "^1.7",
         "slim/slim": "^4.14",
-        "ildrm/servex": "^1.0",
         "symfony/event-dispatcher": "^5.0"
     },
     "autoload": {
         "psr-4": {
-            "Servex\\": "src/"
+            "Warehouse\\": "src/"
         }
     }
 }

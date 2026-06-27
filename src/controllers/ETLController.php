@@ -1,21 +1,21 @@
 <?php
 
-namespace Servex\Controllers;
+namespace Warehouse\Controllers;
 
-use Servex\Service\ETLService;
-use Servex\Http\Request;
-use Servex\Http\Response;
+use Psr\Http\Message\ServerRequestInterface;
+use Psr\Http\Message\ResponseInterface;
+use Warehouse\Service\ETLService;
 
 class ETLController
 {
-    private $etlService;
+    private ETLService $etlService;
 
     public function __construct(ETLService $etlService)
     {
         $this->etlService = $etlService;
     }
 
-    public function extractData(Request $request, Response $response)
+    public function extractData(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface
     {
         $params = $request->getQueryParams();
         $source = $params['source'] ?? null;
@@ -24,49 +24,58 @@ class ETLController
         $collectionName = $params['collection'] ?? null;
 
         if (!$source || !$query) {
-            return $response->withJson(['error' => 'Missing required parameters: source and query'], 400);
+            return $this->json($response, ['error' => 'Missing required parameters: source and query'], 400);
         }
 
         try {
             $data = $this->etlService->extractData($source, $query, $databaseName, $collectionName);
-            return $response->withJson(['data' => $data]);
+            return $this->json($response, ['data' => $data]);
         } catch (\InvalidArgumentException $e) {
-            return $response->withJson(['error' => $e->getMessage()], 400);
-        } catch (\Exception $e) {
-            return $response->withJson(['error' => 'An error occurred during data extraction: ' . $e->getMessage()], 500);
+            return $this->json($response, ['error' => $e->getMessage()], 400);
+        } catch (\Throwable $e) {
+            return $this->json($response, ['error' => 'Data extraction failed: ' . $e->getMessage()], 500);
         }
     }
 
-    public function transformData(Request $request, Response $response)
+    public function transformData(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface
     {
         $data = $request->getParsedBody();
 
-        if (empty($data)) {
-            return $response->withJson(['error' => 'No data provided in the request body'], 400);
+        if (empty($data) || !is_array($data)) {
+            return $this->json($response, ['error' => 'No data provided in request body'], 400);
         }
 
         try {
-            $transformedData = $this->etlService->transformData($data);
-            return $response->withJson(['data' => $transformedData]);
-        } catch (\Exception $e) {
-            return $response->withJson(['error' => 'An error occurred during data transformation: ' . $e->getMessage()], 500);
+            $transformed = $this->etlService->transformData($data);
+            return $this->json($response, ['data' => $transformed]);
+        } catch (\Throwable $e) {
+            return $this->json($response, ['error' => 'Data transformation failed: ' . $e->getMessage()], 500);
         }
     }
 
-    public function loadData(Request $request, Response $response)
+    public function loadData(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface
     {
         $data = $request->getParsedBody();
-        $target = $request->getQueryParams()['target'] ?? null;
+        $params = $request->getQueryParams();
+        $target = $params['target'] ?? null;
 
-        if (empty($data) || !$target) {
-            return $response->withJson(['error' => 'Missing required parameters: data or target'], 400);
+        if (empty($data) || !is_array($data) || !$target) {
+            return $this->json($response, ['error' => 'Missing required parameters: data body and target query param'], 400);
         }
 
         try {
             $this->etlService->loadData($data, $target);
-            return $response->withJson(['message' => 'Data loaded successfully']);
-        } catch (\Exception $e) {
-            return $response->withJson(['error' => 'An error occurred during data loading: ' . $e->getMessage()], 500);
+            return $this->json($response, ['message' => 'Data loaded successfully']);
+        } catch (\Throwable $e) {
+            return $this->json($response, ['error' => 'Data load failed: ' . $e->getMessage()], 500);
         }
+    }
+
+    private function json(ResponseInterface $response, array $data, int $status = 200): ResponseInterface
+    {
+        $response->getBody()->write(json_encode($data));
+        return $response
+            ->withStatus($status)
+            ->withHeader('Content-Type', 'application/json');
     }
 }
